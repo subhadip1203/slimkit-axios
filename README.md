@@ -124,7 +124,140 @@ try {
 }
 ```
 
-See the complete [`examples/`](./examples/) catalog for TypeScript, browser, Node.js, custom fetch, custom adapter, serialization, and interceptor examples.
+### Request caching
+
+```js
+// Basic caching with TTL
+await axios.get('/users', {
+  cache: {
+    enabled: true,
+    ttl: 5 * 60 * 1000, // 5 minutes
+    maxSize: 100,
+    cacheByDefault: true
+  }
+});
+
+// Instance-level caching configuration
+const api = axios.create({
+  baseURL: 'https://api.example.com',
+  cache: {
+    enabled: true,
+    ttl: 10 * 60 * 1000, // 10 minutes
+    cachePredicate: (config) => config.method === 'get',
+    onCacheHit: (config, cachedResponse) => {
+      console.log('Cache hit for:', config.url);
+    }
+  }
+});
+
+// Cache management
+api.clearCache(); // Clear all cache
+api.cleanupCache(); // Remove expired entries
+const cacheManager = api.getCache();
+console.log('Cache size:', cacheManager.size());
+```
+
+### Circuit breaker pattern
+
+```js
+// Basic circuit breaker configuration
+const api = axios.create({
+  baseURL: 'https://api.example.com',
+  circuitBreaker: {
+    enabled: true,
+    failureThreshold: 5,      // Open after 5 failures
+    recoveryTimeout: 60000,   // Try recovery after 1 minute
+    timeout: 30000,           // Individual request timeout
+    successThreshold: 2,      // Successes required to close circuit
+    onStateChange: (state, context) => {
+      console.log(`Circuit breaker state: ${state}`);
+    }
+  }
+});
+
+// Circuit breaker with fallback
+const resilientApi = axios.create({
+  baseURL: 'https://api.example.com',
+  circuitBreaker: {
+    enabled: true,
+    failureThreshold: 3,
+    recoveryTimeout: 30000,
+    onFallback: (error, context) => {
+      console.log('Using fallback for:', context.url);
+      return { data: { fallback: true }, status: 200 };
+    }
+  }
+});
+
+// Circuit breaker management
+const stats = api.getCircuitBreaker().getStats();
+console.log('Circuit breaker state:', stats.state);
+api.resetCircuitBreaker(); // Manually reset circuit
+```
+
+### Request debouncing and throttling
+
+```js
+// Debouncing for search inputs
+const searchApi = axios.create({
+  baseURL: 'https://api.example.com',
+  debounce: {
+    enabled: true,
+    delay: 300, // Wait 300ms after last keystroke
+    trailing: true, // Execute after delay
+    leading: false, // Don't execute immediately
+    keyGenerator: (config) => `${config.method}:${config.url}`
+  }
+});
+
+// Throttling for rate-limited APIs
+const statusApi = axios.create({
+  baseURL: 'https://api.example.com',
+  throttle: {
+    enabled: true,
+    delay: 1000, // At most 1 request per second
+    leading: true, // Execute immediately on first call
+    trailing: false, // Don't execute on trailing edge
+    keyGenerator: (config) => config.url
+  }
+});
+
+// Combined debouncing and throttling
+const api = axios.create({
+  baseURL: 'https://api.example.com',
+  debounce: {
+    enabled: true,
+    delay: 300,
+    trailing: true
+  },
+  throttle: {
+    enabled: true,
+    delay: 1000,
+    leading: true
+  }
+});
+
+// Management methods
+const debounceManager = api.getDebounceManager();
+console.log('Pending debounces:', debounceManager.getPendingCount());
+debounceManager.clear(); // Clear all pending debounces
+
+const throttleManager = api.getThrottleManager();
+console.log('Pending throttles:', throttleManager.getPendingCount());
+throttleManager.clear(); // Clear all pending throttles
+```
+
+## Production features
+
+SlimKit Axios includes several production-ready features that go beyond standard Axios:
+
+- **Request caching**: LRU eviction with TTL support for performance optimization
+- **Automatic retry**: Exponential backoff for transient failures
+- **Circuit breaker**: Service resilience with automatic recovery
+- **Request debouncing**: Prevent excessive API calls for user inputs
+- **Request throttling**: Rate limiting for API protection
+
+Each feature can be configured independently and combined as needed for your use case.
 
 ## Drop-in compatibility
 
@@ -163,6 +296,7 @@ The following APIs and behaviors are implemented as Axios-compatible replacement
 | ✅ | CommonJS, ES modules, and TypeScript generic request/response types |
 | ✅ | Modern browser support using the browser's native fetch implementation |
 | ✅ | Node.js 18+ support using the built-in fetch implementation |
+| ✅ | Request caching with LRU eviction and TTL support |
 
 ## Not drop-in compatible
 
