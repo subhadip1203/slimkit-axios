@@ -8,6 +8,7 @@ const isPlainObject = value => {
   return proto === null || proto === Object.prototype;
 };
 const isFormData = value => typeof FormData !== 'undefined' && value instanceof FormData;
+const isStream = value => typeof value.pipe === 'function' || typeof value[Symbol.asyncIterator] === 'function';
 const isURLSearchParams = value => typeof URLSearchParams !== 'undefined' && value instanceof URLSearchParams;
 
 function forEach(obj, fn) {
@@ -197,7 +198,7 @@ function toFormData(obj, formData, options = {}) {
       if (shouldVisit === true && isVisitable(child)) visitChildren(child, [...path, key]);
     }
   };
-  if (!isPlainObject(obj)) throw new TypeError('target must be an object');
+  if (obj === null || typeof obj !== 'object') throw new TypeError('target must be an object');
   visitChildren(obj);
   return target;
 }
@@ -240,7 +241,8 @@ const defaults = {
   transformRequest: [function (data, headers) {
     if (isFormData(data) || data instanceof Blob || data instanceof ArrayBuffer || ArrayBuffer.isView(data) || typeof data === 'string' || data instanceof ReadableStream) return data;
     if (isURLSearchParams(data)) { headers.set('Content-Type', 'application/x-www-form-urlencoded;charset=utf-8', false); return data.toString(); }
-    if (isPlainObject(data)) {
+    // Arrays and class instances are JSON too, not only plain objects.
+    if (data !== null && typeof data === 'object' && !isStream(data)) {
       const contentType = headers.get('Content-Type') || '';
       if (/application\/x-www-form-urlencoded/i.test(contentType)) return new AxiosURLSearchParams(data, this.formSerializer).toString();
       if (/multipart\/form-data/i.test(contentType)) {
