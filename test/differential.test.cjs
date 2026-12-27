@@ -1,5 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { Readable } = require('node:stream');
 const upstream = require('axios');
 const lite = require('../src/index.cjs');
 
@@ -206,6 +207,31 @@ test('matches upstream URL-encoded form serialization', async () => {
   }
   assert.equal(await serialize(lite), await serialize(upstream));
   assert.equal(await serialize(lite, { dots: true, indexes: true }), await serialize(upstream, { dots: true, indexes: true }));
+});
+
+test('matches upstream bodies for arrays and class instances', async () => {
+  class User { constructor() { this.name = 'Ada'; } }
+  class Money { toJSON() { return '5 EUR'; } }
+  const bodies = [[1, 2, 3], [{ id: 1 }], [], new User(), new Money(), new Date(0)];
+  const types = [undefined, 'application/x-www-form-urlencoded'];
+  async function send(client, data, type) {
+    const result = await client.post('/data', data, { headers: { 'Content-Type': type }, adapter: config => response(config) });
+    return { body: result.data, type: result.config.headers.get('content-type') };
+  }
+  for (const type of types) {
+    for (const data of bodies) assert.deepEqual(await send(lite, data, type), await send(upstream, data, type), `${data.constructor.name} as ${type}`);
+  }
+});
+
+test('leaves streams alone', async () => {
+  const body = Readable.from(['chunk']);
+  const result = await lite.post('/data', body, { adapter: config => response(config) });
+  assert.equal(result.data, body);
+});
+
+test('matches upstream params from a class instance', () => {
+  class Filter { constructor() { this.page = 2; } }
+  assert.equal(lite.getUri({ url: '/users', params: new Filter() }), upstream.getUri({ url: '/users', params: new Filter() }));
 });
 
 test('matches upstream FormData serialization entries', () => {
